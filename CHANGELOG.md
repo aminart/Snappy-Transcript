@@ -2,6 +2,8 @@
 
 ## [Non publié]
 
+## [0.4.0] — 2026-11-28
+
 - **Identification des intervenants non bloquante** : le texte est utilisable dès l'arrêt (copier, exporter,
   corriger, tout remplacer, annuler) ; on peut quitter la transcription, en commencer une autre ou parcourir Mes
   transcriptions pendant qu'elle tourne. La session affiche « Identification des intervenants… » dans la liste et
