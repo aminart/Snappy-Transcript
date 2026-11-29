@@ -28,7 +28,7 @@ DEFAULTS: dict[str, Any] = {
     "overlap_seconds": 0.75,
     "vad_filter": True,
     "save_audio": True,
-    "diarization": True,
+    "diarization": False,            # désactivée par défaut : peu utilisée, et ses briques sont lourdes à charger
     "diarization_model_path": "",
     "use_own_diarization_model": False, # True : dossier indiqué ici plutôt que le modèle de l'équipe (Studio Dock)
     "speaker_hint": 0,
