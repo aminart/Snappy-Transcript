@@ -2,6 +2,11 @@
 
 ## [Non publié]
 
+- **Ouverture plus rapide** : l'identification des intervenants (pyannote, PyTorch) n'est plus chargée à l'ouverture
+  de l'app. Elle se charge en arrière-plan quand une transcription qui identifie les intervenants démarre, et elle
+  est prête quand l'identification commence, à la fin.
+- « Identifier qui parle » est désactivé par défaut (sur un poste où des réglages sont déjà enregistrés, le choix enregistré est gardé).
+
 ## [0.4.0] — 2026-11-28
 
 - **Identification des intervenants non bloquante** : le texte est utilisable dès l'arrêt (copier, exporter,

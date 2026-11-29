@@ -846,6 +846,9 @@ class Manager:
         wanted, model, note = self._diarization_choice(p)
         active = ActiveSession(live, stamp, p, provider, note)
         active.diar_wanted, active.diar_model_path = wanted, model
+        if wanted:
+            from .diarization import prechauffer
+            prechauffer()  # chargées pendant la transcription : prêtes pour l'identification, qui vient après
         try:
             live.start()
         except OSError as exc:

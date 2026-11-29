@@ -269,6 +269,19 @@ export const Transcription: React.FC = () => {
     actualiser();
     return () => window.clearTimeout(minuterie);
   }, [actualiser]);
+  // Les intervenants se chargent au démarrage d'une transcription qui les identifie : suivre ce chargement pour
+  // connaître une éventuelle erreur (DLL bloquée…) et l'afficher ensuite
+  const sessionId = state?.id;
+  React.useEffect(() => {
+    if (!sessionId) return undefined;
+    let minuterie = 0;
+    const suivre = () => api<Capabilities>("/api/capabilities").then((c) => {
+      setCapacites(c);
+      if (c.diarization && c.diarization_ready === false) minuterie = window.setTimeout(suivre, 3000);
+    }).catch(() => undefined);
+    suivre();
+    return () => window.clearTimeout(minuterie);
+  }, [sessionId]);
 
   const modele = useVerification("/api/model/check", reglages?.model_path ?? "");
   const pipeline = useVerification("/api/diarization/check", reglages?.diarization_model_path ?? "");

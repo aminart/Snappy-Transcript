@@ -37,8 +37,9 @@ export interface Capabilities {
   diarization: boolean;
   /** pyannote / PyTorch présents mais qui ne se chargent pas : la cause. */
   diarization_error?: string | null;
-  /** Fin du chargement en arrière-plan de pyannote / PyTorch (au démarrage). */
-  diarization_ready?: boolean;
+  /** Chargement en arrière-plan de pyannote / PyTorch : true fini, false en cours, null pas encore demandé (il démarre avec
+   *  la première transcription qui identifie les intervenants). */
+  diarization_ready?: boolean | null;
   system_audio: boolean;
   /** Le son d'une seule application peut être capté (Windows 10 2004 ou plus récent). */
   app_audio: boolean;

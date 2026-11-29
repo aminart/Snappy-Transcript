@@ -15,8 +15,8 @@ from snappy.service import ServiceError, manager
 
 @asynccontextmanager
 async def cycle_de_vie(_: FastAPI):
-    from snappy.diarization import prechauffer
-    prechauffer()  # pyannote / PyTorch chargés en arrière-plan dès le démarrage
+    # pyannote / PyTorch (intervenants) ne sont plus chargés ici : ils ralentissaient l'ouverture de l'app alors que
+    # tout le monde ne s'en sert pas. Ils se chargent quand une transcription avec intervenants démarre.
     yield
     manager.shutdown()  # referme proprement le WAV d'une session encore en cours
 

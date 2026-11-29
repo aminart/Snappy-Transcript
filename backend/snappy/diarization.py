@@ -45,8 +45,9 @@ def _absente(exc):
             "Relancez install.bat (sans « leger ») ou « pip install -r backend/requirements-diarization.txt ».")
 _CHARGEMENT={'fini':False,'erreur':None}
 def prechauffer():
-    """Charge pyannote et PyTorch en arrière-plan au démarrage : la première identification est plus rapide, et
-    l'interface sait tout de suite si ces briques ne se chargent pas sur ce poste (DLL bloquée, installation partielle)."""
+    """Charge pyannote et PyTorch en arrière-plan dès qu'une transcription avec intervenants démarre (pas à
+    l'ouverture de l'app, qu'ils ralentissaient) : ils sont prêts quand l'identification commence, à la fin, et
+    l'interface apprend si ces briques ne se chargent pas sur ce poste (DLL bloquée, installation partielle)."""
     import importlib.util, threading
     if _CHARGEMENT.get('lance'):return
     _CHARGEMENT['lance']=True
@@ -64,6 +65,8 @@ def prechauffer():
 def erreur_chargement():
     return _CHARGEMENT['erreur']
 def chargement_fini():
+    """True : chargées (ou absentes) ; False : en cours de chargement ; None : chargement pas encore demandé."""
+    if not _CHARGEMENT.get('lance'):return None
     return bool(_CHARGEMENT['fini'])
 # Étapes de pyannote (noms techniques anglais) traduites pour la barre de progression
 ETAPES={'segmentation':'Repérage des passages de parole','speaker_counting':'Comptage des voix',
