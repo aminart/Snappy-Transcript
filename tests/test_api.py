@@ -121,6 +121,29 @@ def test_diarisation_en_arriere_plan(client, monkeypatch):
     attendre(lambda: client.get("/api/session").json()["diarization"]["status"] == "DONE")
 
 
+def test_intervenants_charges_seulement_quand_une_identification_est_demandee(client, monkeypatch):
+    """pyannote / PyTorch ralentissaient l'ouverture : ni l'app ni la page ne les chargent, seulement une
+    transcription qui identifie les intervenants."""
+    import snappy.diarization as d
+
+    appels = []
+    monkeypatch.setattr(d, "prechauffer", lambda: appels.append(1))
+    monkeypatch.setattr(d, "_CHARGEMENT", {"fini": False, "erreur": None})
+    monkeypatch.setattr("snappy.diarization.validate_diarization_model", lambda path: (True, "pipeline-ok"))
+    with TestClient(app):  # démarrage de l'app
+        pass
+    assert client.get("/api/capabilities").json()["diarization_ready"] is None
+    assert appels == []
+
+    client.post("/api/session/start", json={**DEMARRAGE, "diarization": False})
+    terminer(client)
+    assert appels == []
+
+    client.post("/api/session/start", json={**DEMARRAGE, "diarization": True, "diarization_model_path": "x"})
+    terminer(client)
+    assert appels == [1]
+
+
 def test_reglages_ne_gardent_que_les_valeurs_valides(client):
     r = client.put("/api/settings", json={"language": "en", "chunk_seconds": "abc", "inconnu": 1, "overlap_seconds": 1}).json()
     assert r["language"] == "en" and r["chunk_seconds"] == 5 and r["overlap_seconds"] == 1.0 and "inconnu" not in r
