@@ -2,6 +2,8 @@
 
 ## [Non publié]
 
+- Résultat : la barre **Rechercher et remplacer** reste visible sous l'en-tête quand on fait défiler la transcription.
+
 ## [0.4.1] — 2026-11-29
 
 - **Ouverture plus rapide** : l'identification des intervenants (pyannote, PyTorch) n'est plus chargée à l'ouverture

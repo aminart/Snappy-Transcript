@@ -144,6 +144,9 @@ export const ResultatPage: React.FC<Props> = ({ etat, audio, rafraichir, ajouter
   const lecteur = React.useRef<HTMLAudioElement>(null);
   const lignes = React.useRef<Map<number, HTMLDivElement>>(new Map());
   const champRecherche = React.useRef<HTMLInputElement>(null);
+  // La barre de recherche reste collée sous l'en-tête au défilement : on mesure sa hauteur pour décaler le panneau d'écoute.
+  const barreRecherche = React.useRef<HTMLDivElement>(null);
+  const [hauteurRecherche, setHauteurRecherche] = React.useState(0);
   const boutonMenu = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
@@ -190,6 +193,16 @@ export const ResultatPage: React.FC<Props> = ({ etat, audio, rafraichir, ajouter
   React.useEffect(() => {
     if (actuelle) lignes.current.get(actuelle.seg)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [actuelle?.seg, actuelle?.debut]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  React.useEffect(() => {
+    const el = barreRecherche.current;
+    if (!recherche || !el) { setHauteurRecherche(0); return; }
+    const mesurer = () => setHauteurRecherche(el.offsetHeight);
+    mesurer();
+    const obs = new ResizeObserver(mesurer);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [recherche]);
 
   const ouvrirRecherche = React.useCallback(() => {
     setRecherche(true);
@@ -430,7 +443,8 @@ export const ResultatPage: React.FC<Props> = ({ etat, audio, rafraichir, ajouter
       </div>
 
       {recherche && (
-        <div id="rechercher" role="search" aria-label="Rechercher et remplacer dans le texte" className="nn-card flex flex-col gap-2.5 px-4 py-3.5">
+        <div ref={barreRecherche} id="rechercher" role="search" aria-label="Rechercher et remplacer dans le texte"
+          className="nn-card sticky top-[72px] z-[5] flex flex-col gap-2.5 px-4 py-3.5 shadow-md">
           <div className="flex flex-wrap items-center gap-2.5">
             <label className="flex h-10 w-[300px] max-w-full items-center gap-2 rounded border border-line-strong bg-surface px-2.5 focus-within:border-accent focus-within:ring-1 focus-within:ring-accent">
               <span className="text-ink-subtle"><Loupe /></span>
@@ -528,7 +542,8 @@ export const ResultatPage: React.FC<Props> = ({ etat, audio, rafraichir, ajouter
           })}
         </article>
 
-        <aside className="flex max-w-[380px] flex-[1_1_320px] flex-col gap-4 lg:sticky lg:top-[80px]" aria-label="Écoute, intervenants et moments marqués">
+        <aside className="flex max-w-[380px] flex-[1_1_320px] flex-col gap-4 lg:sticky lg:top-[var(--haut-panneau)]" aria-label="Écoute, intervenants et moments marqués"
+          style={{ "--haut-panneau": `${80 + (hauteurRecherche ? hauteurRecherche + 16 : 0)}px` } as React.CSSProperties}>
           {audio && (
             <Lecteur etat={etat} lecture={lecture} segments={variante === "diarized" ? segments : []} couleur={(s) => TEINTES[(infoDe(s)?.i ?? 0) % TEINTES.length]}
               marques={etat.marks} aller={aller} lecteur={lecteur}
