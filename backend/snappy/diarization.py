@@ -2,6 +2,8 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 import wave, numpy as np, time
+from bisect import bisect_left, bisect_right
+from itertools import accumulate
 from .models import TranscriptSegment, TranscriptWord
 import warnings
 # pyannote prévient que torchcodec (décodage de fichiers audio) manque : Snappy lui donne l'audio déjà en mémoire
@@ -74,16 +76,25 @@ ETAPES={'segmentation':'Repérage des passages de parole','speaker_counting':'Co
 def etape(nom):
     return ETAPES.get(str(nom),str(nom).replace('_',' '))
 def _turns(a):return [(float(t.start),float(t.end),str(l)) for t,_,l in a.itertracks(yield_label=True)]
+class _Tours:
+    """Tours de parole triés, pour trouver vite ceux qui chevauchent un mot (bisect au lieu de tout parcourir :
+    l'ancien parcours complet pour chaque mot prenait plusieurs secondes sur un enregistrement de quelques heures)."""
+    def __init__(self,turns):
+        self.turns=sorted(turns,key=lambda t:t[0])
+        self.starts=[t[0] for t in self.turns]
+        self.fins=list(accumulate((t[1] for t in self.turns),max))  # fin la plus tardive jusqu'à i : croissante
 def _best(turns,start,end):
+    idx=turns if isinstance(turns,_Tours) else _Tours(turns)
+    t=idx.turns
     label=None; best=0.
-    for a,b,l in turns:
+    for a,b,l in t[bisect_right(idx.fins,start):bisect_left(idx.starts,end)]:  # seuls ceux qui peuvent chevaucher
         ov=max(0.,min(end,b)-max(start,a))
         if ov>best:best,label=ov,l
-    if label is None and turns:
-        mid=(start+end)/2; label=min(turns,key=lambda t:min(abs(mid-t[0]),abs(mid-t[1])))[2]
+    if label is None and t:
+        mid=(start+end)/2; label=min(t,key=lambda x:min(abs(mid-x[0]),abs(mid-x[1])))[2]
     return label
 def _merge(segments,turns):
-    out=[]
+    turns=_Tours(turns); out=[]
     for seg in segments:
         if not seg.words:out.append(replace(seg,speaker=_best(turns,seg.start,seg.end)));continue
         groups=[]
@@ -95,13 +106,37 @@ def _merge(segments,turns):
             text=' '.join(w.text.strip() for w in words if w.text.strip()).strip()
             if text:out.append(TranscriptSegment(float(words[0].start),float(words[-1].end),text,sp,tuple(words)))
     return out
+# Pipeline gardé en mémoire : une 2e identification (relance, autre session) ne relit pas les modèles sur le disque.
+_PIPELINE={'chemin':None,'pipeline':None,'appareil':'cpu'}
+_LOT=32  # extraits analysés ensemble : pyannote en prend 1 à la fois si config.yaml ne dit rien
+def _appareil(torch):
+    """Carte NVIDIA si le PyTorch installé sait s'en servir (version CUDA), sinon le processeur."""
+    try:
+        if torch.cuda.is_available():return torch.device('cuda')
+    except Exception:pass
+    return torch.device('cpu')
 def _pipeline(model_path):
     ok,detail=validate_diarization_model(model_path)
     if not ok:raise ValueError(detail)
+    if _PIPELINE['chemin']==detail and _PIPELINE['pipeline'] is not None:return _PIPELINE['pipeline']
     try:
+        import torch
         from pyannote.audio import Pipeline
     except ImportError as exc:raise RuntimeError(_absente(exc)) from exc
-    return Pipeline.from_pretrained(detail)
+    p=Pipeline.from_pretrained(detail)
+    for attr in ('segmentation_batch_size','embedding_batch_size'):
+        try:
+            if int(getattr(p,attr,_LOT) or 1)<_LOT:setattr(p,attr,_LOT)
+        except Exception:pass  # réglage facultatif : le pipeline marche aussi sans
+    appareil=_appareil(torch)
+    if appareil.type!='cpu':
+        try:p.to(appareil)
+        except Exception:appareil=torch.device('cpu');p.to(appareil)  # carte pleine ou pilote trop ancien : processeur
+    _PIPELINE.update(chemin=detail,pipeline=p,appareil=appareil.type)
+    return p
+def appareil_utilise():
+    """'cuda' ou 'cpu' : où tourne l'identification des intervenants (pour l'affichage et le diagnostic)."""
+    return _PIPELINE['appareil']
 class Interrompue(Exception):
     """Identification arrêtée à la demande (bouton « Arrêter ») : le texte sans intervenants reste intact."""
 def diarize_waveform(waveform,sample_rate,segments,model_path,min_speakers=None,max_speakers=None,progress_callback=None,should_stop=None):

@@ -40,3 +40,94 @@ def test_config_yaml_piege_refuse(tmp_path):
     assert not ok and "subprocess.Popen" in detail
     (tmp_path / "config.yaml").write_text("version: 3.1.0\npipeline:\n  name: pyannote.audio.pipelines.SpeakerDiarization\n  params:\n    clustering: VBxClustering\n")
     assert validate_diarization_model(str(tmp_path))[0] is True
+
+
+def test_attribution_rapide_identique_au_parcours_complet():
+    """_best ne regarde que les tours qui peuvent chevaucher : même résultat que l'ancien parcours de tous les tours."""
+    import random
+    from snappy.diarization import _Tours
+
+    def complet(turns, start, end):
+        label, best = None, 0.0
+        for a, b, l in turns:
+            ov = max(0.0, min(end, b) - max(start, a))
+            if ov > best:
+                best, label = ov, l
+        if label is None and turns:
+            mid = (start + end) / 2
+            label = min(turns, key=lambda t: min(abs(mid - t[0]), abs(mid - t[1])))[2]
+        return label
+
+    rnd = random.Random(3)
+    tours, t = [], 0.0
+    while t < 600:
+        d = rnd.uniform(0.3, 12)
+        tours.append((t, t + d, f"SPEAKER_0{rnd.randint(0, 3)}"))
+        t += d + rnd.choice((0.0, 0.0, rnd.uniform(-1, 2)))  # des chevauchements et des silences
+    tours.sort(key=lambda x: x[0])
+    index = _Tours(tours)
+    for _ in range(3000):
+        s = rnd.uniform(-5, 610)
+        e = s + rnd.uniform(0, 3)
+        assert _best(index, s, e) == complet(tours, s, e)
+
+
+class _FauxPipeline:
+    def __init__(self):
+        self.segmentation_batch_size, self.embedding_batch_size, self.appareils = 1, 1, []
+
+    def to(self, appareil):
+        if appareil.type == "cuda" and self.refuse_cuda:
+            raise RuntimeError("CUDA out of memory")
+        self.appareils.append(appareil.type)
+        return self
+
+
+def _faux_pyannote(monkeypatch, tmp_path, cuda, refuse_cuda=False):
+    import sys
+    import types
+
+    import snappy.diarization as d
+
+    charges = []
+
+    class Pipeline:
+        @staticmethod
+        def from_pretrained(chemin):
+            p = _FauxPipeline()
+            p.refuse_cuda = refuse_cuda
+            charges.append(p)
+            return p
+
+    class Appareil:
+        def __init__(self, nom):
+            self.type = nom
+
+    torch = types.SimpleNamespace(device=Appareil, cuda=types.SimpleNamespace(is_available=lambda: cuda))
+    pyannote = types.ModuleType("pyannote")
+    audio = types.ModuleType("pyannote.audio")
+    audio.Pipeline = Pipeline
+    pyannote.audio = audio
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "pyannote", pyannote)
+    monkeypatch.setitem(sys.modules, "pyannote.audio", audio)
+    monkeypatch.setattr(d, "_PIPELINE", {"chemin": None, "pipeline": None, "appareil": "cpu"})
+    monkeypatch.setattr(d, "validate_diarization_model", lambda chemin: (True, chemin))
+    return d, charges
+
+
+def test_pipeline_garde_en_memoire_par_lots_et_sur_la_carte(monkeypatch, tmp_path):
+    d, charges = _faux_pyannote(monkeypatch, tmp_path, cuda=True)
+    p = d._pipeline("modele")
+    assert d._pipeline("modele") is p and len(charges) == 1  # pas relu à la 2e identification
+    assert (p.segmentation_batch_size, p.embedding_batch_size) == (32, 32)
+    assert p.appareils == ["cuda"] and d.appareil_utilise() == "cuda"
+    d._pipeline("autre")
+    assert len(charges) == 2  # autre modèle : rechargé
+
+
+def test_pipeline_reste_sur_le_processeur_sans_carte_ou_si_elle_refuse(monkeypatch, tmp_path):
+    d, _ = _faux_pyannote(monkeypatch, tmp_path, cuda=False)
+    assert d._pipeline("modele").appareils == [] and d.appareil_utilise() == "cpu"
+    d, _ = _faux_pyannote(monkeypatch, tmp_path, cuda=True, refuse_cuda=True)
+    assert d._pipeline("modele").appareils == ["cpu"] and d.appareil_utilise() == "cpu"
