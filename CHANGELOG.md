@@ -2,11 +2,7 @@
 
 ## [Non publié]
 
-- **Identification des intervenants plus rapide** : sur un PC avec carte NVIDIA et un PyTorch compatible CUDA, elle
-  tourne sur la carte graphique (repli automatique sur le processeur sinon). Les extraits sont analysés par lots de
-  32 au lieu d'un par un quand le modèle ne précise rien. Le modèle reste en mémoire : relancer l'identification ne
-  le recharge plus. L'attribution des phrases aux intervenants, à la fin, passe de plusieurs secondes à quelques
-  centièmes sur un long enregistrement.
+- Résultat : la barre **Rechercher et remplacer** reste visible sous l'en-tête quand on fait défiler la transcription.
 
 ## [0.4.1] — 2026-11-29
 
