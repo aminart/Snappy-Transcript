@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib.metadata
+import re
+import unicodedata
 from collections.abc import Iterator
 
 import numpy as np
@@ -39,6 +41,35 @@ def validate_ctranslate2_model(model_path: str) -> ModelValidation:
         )
 
     return ModelValidation(True, path, "Modèle CTranslate2 détecté.")
+
+
+# Ancienne consigne envoyée à Whisper avec le glossaire : sur un silence ou un bloc court,
+# le modèle la recopiait telle quelle (« Vocabulaire et noms propres possibles : FME panne »).
+_CONSIGNE_ECHO = "vocabulaire et noms propres possibles"
+
+
+def _mots(texte: str) -> list[str]:
+    """Mots en minuscules, sans accents ni ponctuation, pour comparer un segment au glossaire."""
+    sans_accents = unicodedata.normalize("NFKD", texte or "").encode("ascii", "ignore").decode("ascii")
+    return re.findall(r"[a-z0-9]+", sans_accents.lower())
+
+
+def est_echo_du_glossaire(texte: str, glossaire: str, no_speech_prob: float = 0.0) -> bool:
+    """Vrai si le segment n'est qu'une recopie du glossaire (hallucination de Whisper), pas de la parole.
+
+    Whisper reçoit le glossaire en indice ; sur un passage sans parole il le « lit » parfois.
+    On écarte un segment fait uniquement de mots du glossaire (ou de l'ancienne consigne)
+    dès qu'il en compte au moins deux, ou s'il n'en a qu'un mais que Whisper doute qu'il y ait de la parole.
+    """
+    mots = _mots(texte)
+    if not mots:
+        return False
+    if " ".join(_mots(_CONSIGNE_ECHO)) in " ".join(mots):
+        return True
+    vocabulaire = set(_mots(glossaire))
+    if not vocabulaire or not all(m in vocabulaire for m in mots):
+        return False
+    return len(mots) >= 2 or no_speech_prob >= 0.3
 
 
 class LocalWhisperProvider(TranscriptionProvider):
@@ -113,12 +144,17 @@ class LocalWhisperProvider(TranscriptionProvider):
             vad_filter=self.vad_filter,
             condition_on_previous_text=False,
             word_timestamps=True,
+            # Le glossaire passe seulement par `hotwords` : une phrase d'introduction en `initial_prompt`
+            # était recopiée dans la transcription live sur les silences.
             hotwords=self.glossary or None,
-            initial_prompt=(f"Vocabulaire et noms propres possibles : {self.glossary}" if self.glossary else None),
+            # Saute les hallucinations entourées de plus de 2 s de silence (nécessite word_timestamps).
+            hallucination_silence_threshold=2.0,
         )
         for s in segments:
             text = s.text.strip()
             if not text:
+                continue
+            if est_echo_du_glossaire(text, self.glossary, float(getattr(s, "no_speech_prob", 0.0) or 0.0)):
                 continue
             words = tuple(
                 TranscriptWord(
