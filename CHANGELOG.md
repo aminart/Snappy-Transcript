@@ -2,6 +2,7 @@
 
 ## [Non publié]
 
+- Transcription : les phrases parasites recopiées du glossaire (« FME panne Vocabulaire et noms propres possibles ») n'apparaissent plus pendant les silences.
 - Résultat : la barre **Rechercher et remplacer** reste visible sous l'en-tête quand on fait défiler la transcription.
 
 ## [0.4.1] — 2026-11-29
